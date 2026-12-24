@@ -18,6 +18,7 @@ fn list_shows_good_and_bad_tags() {
     assert!(stdout.contains("niri-wm/niri#4706"), "{stdout}");
     assert!(stdout.contains("github:a/b#7"), "{stdout}");
     assert!(stdout.contains("INVALID"), "{stdout}");
+    assert!(stdout.contains("until=nixpkgs"), "{stdout}");
 }
 
 #[test]

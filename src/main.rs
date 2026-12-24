@@ -61,7 +61,10 @@ fn run(cmd: Cmd) -> anyhow::Result<i32> {
             let rows = scan(&root)?
                 .into_iter()
                 .map(|w| match &w.spec {
-                    Ok(spec) => base_row(&w, spec.until.to_string(), None, String::new(), false),
+                    Ok(spec) => {
+                        let until = spec.until.to_string();
+                        base_row(&w, until.clone(), None, format!("until={until}"), false)
+                    }
                     Err(e) => invalid_row(&w, e),
                 })
                 .collect::<Vec<_>>();
