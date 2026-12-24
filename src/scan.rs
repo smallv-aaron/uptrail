@@ -65,13 +65,21 @@ pub fn scan(root: &Path) -> anyhow::Result<Vec<Wait>> {
             .with_context(|| format!("reading {}", list_path.display()))?;
         let list: List = toml::from_str(&text)
             .with_context(|| format!("parsing {}", list_path.display()))?;
+        // Header lines, in order; the toml crate doesn't give positions.
+        let headers: Vec<usize> = text
+            .lines()
+            .enumerate()
+            .filter(|(_, l)| l.split('#').next().unwrap_or("").replace([' ', '\t'], "") == "[[wait]]")
+            .map(|(i, _)| i + 1)
+            .collect();
+        let have_lines = headers.len() == list.wait.len();
         // Each entry is checked on its own, so one bad entry doesn't hide the rest.
         for (i, value) in list.wait.into_iter().enumerate() {
             let raw = value.get("ref").and_then(|r| r.as_str()).unwrap_or("").to_string();
             let spec = value.try_into::<Entry>().map_err(|e| e.to_string()).and_then(|e| {
                 tag::build(&e.reference, e.until.as_deref(), e.pkg.as_deref(), e.input.as_deref(), e.note)
             });
-            waits.push(Wait { location: Location::List { index: i + 1 }, raw, spec });
+            waits.push(Wait { location: Location::List { line: have_lines.then(|| headers[i]) }, raw, spec });
         }
     }
     Ok(waits)
@@ -117,9 +125,25 @@ mod tests {
         );
         let w = scan(d.path()).unwrap();
         assert_eq!(w.len(), 2);
-        assert_eq!(w[0].location, Location::List { index: 1 });
-        assert_eq!(w[1].location, Location::List { index: 2 });
+        assert_eq!(w[0].location.to_string(), "uptrail.toml:1");
+        assert_eq!(w[1].location.to_string(), "uptrail.toml:6");
         assert_eq!(w[0].spec.as_ref().unwrap().note.as_deref(), Some("hi"));
+    }
+
+    #[test]
+    fn list_lines_skip_comments() {
+        let d = tempfile::tempdir().unwrap();
+        write(d.path(), "uptrail.toml", "# waits\n\n[[wait]]\nref = \"github:a/b#1\"\n  [[ wait ]]  # second\nref = \"github:a/b#2\"\n");
+        let locs: Vec<String> = scan(d.path()).unwrap().iter().map(|w| w.location.to_string()).collect();
+        assert_eq!(locs, vec!["uptrail.toml:3", "uptrail.toml:5"]);
+    }
+
+    #[test]
+    fn inline_list_has_no_line() {
+        let d = tempfile::tempdir().unwrap();
+        write(d.path(), "uptrail.toml", "wait = [{ ref = \"github:a/b#1\" }]\n");
+        let w = scan(d.path()).unwrap();
+        assert_eq!(w[0].location.to_string(), "uptrail.toml");
     }
 
     #[test]

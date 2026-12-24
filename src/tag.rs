@@ -51,14 +51,17 @@ pub struct WaitSpec {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Location {
     File { path: PathBuf, line: usize },
-    List { index: usize },
+    /// An entry in uptrail.toml, at the line of its `[[wait]]` header
+    /// (unknown for the inline `wait = [...]` form).
+    List { line: Option<usize> },
 }
 
 impl fmt::Display for Location {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Location::File { path, line } => write!(f, "{}:{}", path.display(), line),
-            Location::List { index } => write!(f, "uptrail.toml#{index}"),
+            Location::List { line: Some(line) } => write!(f, "uptrail.toml:{line}"),
+            Location::List { line: None } => f.write_str("uptrail.toml"),
         }
     }
 }

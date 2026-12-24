@@ -12,9 +12,9 @@ have locked. It never edits your files.
 $ uptrail check ~/nixos-config
 MERGED   home/editors.nix:19      mawww/kakoune#5600         not in a release yet
 MERGED   nix/desktop/niri.nix:11  niri-wm/niri#4706          not in a release yet
-MERGED   uptrail.toml#1           NixOS/nixpkgs#603364       merged into master; nixos-26.11 needs a backport (or use input=nixpkgs-unstable)
-OPEN     uptrail.toml#2           peteonrails/voxtype#1245   open
-OPEN     uptrail.toml#3           gitroomhq/postiz-app#2350  open
+MERGED   uptrail.toml:4           NixOS/nixpkgs#603364       merged into master; nixos-26.11 needs a backport (or use input=nixpkgs-unstable)
+OPEN     uptrail.toml:9           peteonrails/voxtype#1245   open
+OPEN     uptrail.toml:15          gitroomhq/postiz-app#2350  open
 ```
 
 …and once a fix lands:
