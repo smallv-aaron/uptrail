@@ -154,7 +154,14 @@ fn in_input(
     if r.is_nixpkgs() {
         let base = item.base.as_deref().unwrap_or("");
         let dev_branch = base == "master" || base.starts_with("staging");
-        if let Some(b) = branch.filter(|b| b.starts_with("nixos-") || b.starts_with("release-")) {
+        // Only numbered release branches (nixos-26.11, release-26.11) need a
+        // backport; master changes reach nixos-unstable on their own.
+        let release_branch = |b: &&str| {
+            ["nixos-", "release-"].iter().any(|p| {
+                b.strip_prefix(p).is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+            })
+        };
+        if let Some(b) = branch.filter(release_branch) {
             if dev_branch {
                 return out(
                     Status::Merged,
@@ -212,9 +219,11 @@ mod tests {
     const LOCK: &str = r#"{"nodes":{
       "nixpkgs_2":{"locked":{"type":"github","owner":"NixOS","repo":"nixpkgs","rev":"LOCKREV"},
                    "original":{"type":"github","owner":"NixOS","repo":"nixpkgs","ref":"nixos-26.11"}},
+      "nixpkgs-unstable":{"locked":{"type":"github","owner":"NixOS","repo":"nixpkgs","rev":"UNSTREV"},
+                   "original":{"type":"github","owner":"NixOS","repo":"nixpkgs","ref":"nixos-unstable"}},
       "voxtype":{"locked":{"type":"github","owner":"peteonrails","repo":"voxtype","rev":"VOXREV"},
                  "original":{"type":"github","owner":"peteonrails","repo":"voxtype","ref":"v1.3.2"}},
-      "root":{"inputs":{"nixpkgs":"nixpkgs_2","voxtype":"voxtype"}}}}"#;
+      "root":{"inputs":{"nixpkgs":"nixpkgs_2","nixpkgs-unstable":"nixpkgs-unstable","voxtype":"voxtype"}}}}"#;
 
     fn spec(line: &str) -> WaitSpec {
         tag::parse_line(line).unwrap().unwrap()
@@ -333,6 +342,14 @@ mod tests {
         let o = run("uptrail: github:NixOS/nixpkgs#9", &gh, FakeNix(None));
         assert_eq!(o.status, Status::Merged);
         assert!(o.detail.contains("backport"), "{}", o.detail);
+    }
+
+    #[test]
+    fn unstable_never_needs_backport() {
+        let gh = gh_with(9, merged_pr("C", "master"));
+        let o = run("uptrail: github:NixOS/nixpkgs#9 until=input input=nixpkgs-unstable", &gh, FakeNix(None));
+        assert_eq!(o.status, Status::Merged);
+        assert_eq!(o.detail, "not in nixos-unstable yet");
     }
 
     #[test]
