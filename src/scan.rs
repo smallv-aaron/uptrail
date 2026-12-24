@@ -26,7 +26,7 @@ struct Entry {
 /// by the entries of `root/uptrail.toml`.
 pub fn scan(root: &Path) -> anyhow::Result<Vec<Wait>> {
     let mut files = Vec::new();
-    for entry in ignore::WalkBuilder::new(root).hidden(false).build() {
+    for entry in ignore::WalkBuilder::new(root).hidden(false).require_git(false).build() {
         let entry = entry?;
         if !entry.file_type().is_some_and(|t| t.is_file()) {
             continue;
@@ -145,6 +145,14 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         write(d.path(), ".ignore", "skip/\n");
         write(d.path(), "skip/x.nix", "# uptrail: github:a/b#1\n");
+        assert!(scan(d.path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn respects_gitignore_outside_git() {
+        let d = tempfile::tempdir().unwrap();
+        write(d.path(), ".gitignore", "junk/\n");
+        write(d.path(), "junk/x.nix", "# uptrail: github:a/b#1\n");
         assert!(scan(d.path()).unwrap().is_empty());
     }
 
