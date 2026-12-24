@@ -2,6 +2,7 @@ pub mod cache;
 pub mod github;
 pub mod lock;
 pub mod nixeval;
+pub mod output;
 pub mod reference;
 pub mod resolve;
 pub mod scan;
