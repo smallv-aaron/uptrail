@@ -1,4 +1,4 @@
-# upwait — design
+# uptrail — design
 
 Date: 2026-12-24. Status: approved by the user (design as proposed in chat).
 
@@ -10,7 +10,7 @@ unstable. Each carries a "remove once upstream…" comment, and nobody
 remembers to check. Other fixes you wait on never appear in the config at
 all (a bug in a self-hosted app, a patch on a local checkout).
 
-`upwait` is a small Rust CLI that reads those tagged waits and says, for
+`uptrail` is a small Rust CLI that reads those tagged waits and says, for
 each one, whether the thing it waits for has happened yet: merged, released,
 or available in the nixpkgs (or flake input) you actually have locked. It
 never edits files.
@@ -23,7 +23,7 @@ reputation in the Nix community. Not a money project.
 
 - Find tags in any text file of a repo (`.nix`, `.kdl`, `.lua`, `.toml`, …),
   whatever the comment syntax.
-- Also read waits listed in `upwait.toml` at the repo root, for fixes that
+- Also read waits listed in `uptrail.toml` at the repo root, for fixes that
   have no line in the config.
 - Resolve each wait against GitHub and report one status per wait.
 - Know what "reached my nixpkgs" means for both cases: a nixpkgs PR (is the
@@ -51,18 +51,18 @@ reputation in the Nix community. Not a money project.
 Anywhere in a line, in any comment style:
 
 ```
-upwait: github:OWNER/REPO#NUMBER [until=CONDITION] [pkg=ATTR] [input=NAME]
+uptrail: github:OWNER/REPO#NUMBER [until=CONDITION] [pkg=ATTR] [input=NAME]
 ```
 
 Examples from the user's config:
 
 ```nix
-# upwait: github:niri-wm/niri#4706 until=nixpkgs pkg=niri
-# upwait: github:mawww/kakoune#5593 until=nixpkgs pkg=kakoune-unwrapped
-# upwait: github:NixOS/nixpkgs#603364 until=nixpkgs
+# uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri
+# uptrail: github:mawww/kakoune#5593 until=nixpkgs pkg=kakoune-unwrapped
+# uptrail: github:NixOS/nixpkgs#603364 until=nixpkgs
 ```
 
-`upwait.toml`:
+`uptrail.toml`:
 
 ```toml
 [[wait]]
@@ -144,8 +144,8 @@ and `original.ref`.
 ## CLI
 
 ```
-upwait check [PATH]        scan PATH (default: current dir), resolve, print
-upwait list  [PATH]        print found tags, no network
+uptrail check [PATH]        scan PATH (default: current dir), resolve, print
+uptrail list  [PATH]        print found tags, no network
   --json                   machine-readable output
   --offline                use the cache only
   --refresh                ignore the cache
@@ -159,14 +159,14 @@ Output (text):
 ```
 READY    nix/desktop/niri.nix:8      niri-wm/niri#4706      released in v26.05; nixpkgs has 26.05
 WAIT     home/editors.nix:17         mawww/kakoune#5593     MERGED: not in a release yet
-UPDATE   upwait.toml                 NixOS/nixpkgs#603364   in nixos-26.11, not in your lock
+UPDATE   uptrail.toml                 NixOS/nixpkgs#603364   in nixos-26.11, not in your lock
 ```
 
 ## Auth, caching, limits
 
 - Token from `GITHUB_TOKEN`, else `gh auth token`, else unauthenticated
   (warn about the 60/hour limit).
-- Cache HTTP JSON responses in `$XDG_CACHE_HOME/upwait/` keyed by URL, 1 hour
+- Cache HTTP JSON responses in `$XDG_CACHE_HOME/uptrail/` keyed by URL, 1 hour
   TTL. Compare results that say "contains" are permanent (they can't change).
 - Requests run sequentially in v1; a typical config has under 20 tags.
 - Follow HTTP redirects: renamed repos (YaLTeR/niri → niri-wm/niri) answer
@@ -178,7 +178,7 @@ UPDATE   upwait.toml                 NixOS/nixpkgs#603364   in nixos-26.11, not 
 ## Scanning
 
 Walk the tree with `.gitignore` respected (the `ignore` crate), skip binary
-files and `flake.lock`. Match `upwait:` followed by the reference anywhere in
+files and `flake.lock`. Match `uptrail:` followed by the reference anywhere in
 a line.
 
 ## Approaches considered
@@ -192,8 +192,8 @@ a line.
 
 ## Decided by the user
 
-- Rust CLI; tracks both config comments and a separate `upwait.toml` list.
-- Location: `~/Projects/upwait`.
+- Rust CLI; tracks both config comments and a separate `uptrail.toml` list.
+- Location: `~/Projects/uptrail`.
 - Statuses and output shape as sketched; never edits files; GitHub first.
 
 ## Builder's calls (marked as such)
