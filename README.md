@@ -26,7 +26,7 @@ READY    nix/desktop/niri.nix:11  niri-wm/niri#3713  released in v26.04; nixpkgs
 ## Install
 
 ```
-nix run github:OWNER/uptrail -- check
+nix run github:smallv-aaron/uptrail -- check
 ```
 
 or add the flake's `packages.default` to your config. `nix develop` gives a
