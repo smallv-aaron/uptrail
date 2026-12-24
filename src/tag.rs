@@ -113,8 +113,16 @@ pub fn build(
 
 /// Finds an `uptrail:` tag in a line. `None` when the line has none.
 pub fn parse_line(line: &str) -> Option<Result<WaitSpec, String>> {
-    let start = line.find("uptrail:")?;
-    let mut tokens = line[start + "uptrail:".len()..].split_whitespace();
+    // A tag is the word `uptrail:` followed by whitespace (or the line end);
+    // prose such as "the `uptrail:` tags" or "myuptrail:" is not one.
+    let rest = line.match_indices("uptrail:").find_map(|(i, m)| {
+        let before = line[..i].chars().next_back();
+        let rest = &line[i + m.len()..];
+        let word_start = !before.is_some_and(|c| c.is_alphanumeric() || "_-`".contains(c));
+        let followed = rest.is_empty() || rest.starts_with(char::is_whitespace);
+        (word_start && followed).then_some(rest)
+    })?;
+    let mut tokens = rest.split_whitespace();
     let Some(reference) = tokens.next() else {
         return Some(Err("uptrail: tag without a reference".into()));
     };
@@ -196,6 +204,18 @@ mod tests {
     fn rejects_injection() {
         assert!(parse_line("# uptrail: github:a/b#1 until=nixpkgs pkg=niri\"};").unwrap().is_err());
         assert!(parse_line("# uptrail: github:a/b#1 until=input input=${x}").unwrap().is_err());
+    }
+
+    #[test]
+    fn prose_mentions_are_not_tags() {
+        assert!(parse_line("# It reads the `uptrail:` tags and uptrail.toml").is_none());
+        assert!(parse_line("# see myuptrail: github:a/b#1").is_none());
+        assert!(parse_line("# uptrail:github:a/b#1").is_none());
+    }
+
+    #[test]
+    fn bare_tag_at_line_end_is_invalid() {
+        assert!(parse_line("# uptrail:").unwrap().is_err());
     }
 
     #[test]
