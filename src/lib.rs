@@ -3,6 +3,7 @@ pub mod github;
 pub mod lock;
 pub mod nixeval;
 pub mod reference;
+pub mod resolve;
 pub mod scan;
 pub mod tag;
 pub mod version;
