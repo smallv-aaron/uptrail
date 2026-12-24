@@ -39,10 +39,10 @@ impl FlakeLock {
         }
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("reading {}", path.display()))?;
-        Self::from_str(&text).map(Some)
+        Self::parse(&text).map(Some)
     }
 
-    pub fn from_str(text: &str) -> anyhow::Result<FlakeLock> {
+    pub fn parse(text: &str) -> anyhow::Result<FlakeLock> {
         let v: Value = serde_json::from_str(text).context("parsing flake.lock")?;
         Ok(FlakeLock { nodes: v["nodes"].clone() })
     }
@@ -115,7 +115,7 @@ mod tests {
 
     #[test]
     fn resolves_renamed_node() {
-        let i = FlakeLock::from_str(LOCK).unwrap().input("nixpkgs").unwrap();
+        let i = FlakeLock::parse(LOCK).unwrap().input("nixpkgs").unwrap();
         assert_eq!(i.kind, "github");
         assert_eq!(i.owner.as_deref(), Some("NixOS"));
         assert_eq!(i.rev.as_deref(), Some("d33083e70a19"));
@@ -124,18 +124,18 @@ mod tests {
 
     #[test]
     fn resolves_follows() {
-        let i = FlakeLock::from_str(LOCK).unwrap().input("hm-nixpkgs").unwrap();
+        let i = FlakeLock::parse(LOCK).unwrap().input("hm-nixpkgs").unwrap();
         assert_eq!(i.rev.as_deref(), Some("d33083e70a19"));
     }
 
     #[test]
     fn missing_input_none() {
-        assert!(FlakeLock::from_str(LOCK).unwrap().input("nope").is_none());
+        assert!(FlakeLock::parse(LOCK).unwrap().input("nope").is_none());
     }
 
     #[test]
     fn tag_ref_is_not_branch() {
-        let l = FlakeLock::from_str(LOCK).unwrap();
+        let l = FlakeLock::parse(LOCK).unwrap();
         assert!(!l.input("voxtype").unwrap().is_branch());
         assert!(l.input("nixpkgs").unwrap().is_branch());
         assert!(!l.input("home-manager").unwrap().is_branch());
