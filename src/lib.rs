@@ -6,5 +6,6 @@ pub mod output;
 pub mod reference;
 pub mod resolve;
 pub mod scan;
+pub mod status;
 pub mod tag;
 pub mod version;
