@@ -127,6 +127,8 @@ lib.runTests {
         inputs.nixpkgs.legacyPackages.x86_64-linux = {
           niri.version = "26.05";
           broken.version = throw "marked broken";
+          # A removed package's alias throws as soon as it is looked at.
+          removed = throw "removed: use something else";
         };
       };
     };

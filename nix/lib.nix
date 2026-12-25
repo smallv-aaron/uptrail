@@ -125,10 +125,16 @@ let
         input: pkg:
         let
           set = self.inputs.${input}.legacyPackages.${system} or null;
-          drv = if set == null then null else lib.attrByPath (lib.splitString "." pkg) null set;
-          version = builtins.tryEval (drv.version or null);
+          # Inside tryEval: a removed package's alias throws when looked at,
+          # and a warning must never break the rebuild.
+          version = builtins.tryEval (
+            let
+              drv = lib.attrByPath (lib.splitString "." pkg) null set;
+            in
+            if set == null || drv == null then null else drv.version or null
+          );
         in
-        if drv != null && version.success && lib.isString version.value then version.value else null;
+        if version.success && lib.isString version.value then version.value else null;
     in
     if !builtins.pathExists (file "uptrail.status.json") then
       [ ]

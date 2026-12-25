@@ -5,19 +5,45 @@
       "location": "nix/desktop/niri.nix:11",
       "ref": "niri-wm/niri#4706",
       "note": null,
-      "fixed": { "kind": "pkg", "input": "nixpkgs", "pkg": "niri", "version": "26.05" }
+      "fixed": {
+        "kind": "pkg",
+        "input": "nixpkgs",
+        "pkg": "niri",
+        "version": "26.05"
+      }
     },
     {
       "location": "home/x.nix:2",
       "ref": "a/broken#1",
       "note": null,
-      "fixed": { "kind": "pkg", "input": "nixpkgs", "pkg": "broken", "version": "1.0" }
+      "fixed": {
+        "kind": "pkg",
+        "input": "nixpkgs",
+        "pkg": "broken",
+        "version": "1.0"
+      }
+    },
+    {
+      "location": "home/y.nix:7",
+      "ref": "a/removed#2",
+      "note": null,
+      "fixed": {
+        "kind": "pkg",
+        "input": "nixpkgs",
+        "pkg": "removed",
+        "version": "1.0"
+      }
     },
     {
       "location": "uptrail.toml:4",
       "ref": "NixOS/nixpkgs#603364",
       "note": "Immich v4",
-      "fixed": { "kind": "since", "input": "nixpkgs", "branch": "nixos-unstable", "since": 1797789851 }
+      "fixed": {
+        "kind": "since",
+        "input": "nixpkgs",
+        "branch": "nixos-unstable",
+        "since": 1797789851
+      }
     }
   ]
 }

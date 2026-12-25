@@ -92,7 +92,11 @@ pub fn write(root: &Path, f: &StatusFile) -> anyhow::Result<bool> {
     if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
         return Ok(false);
     }
-    std::fs::write(&path, text).with_context(|| format!("writing {}", path.display()))?;
+    // Write beside it, then rename: a half-written file would stop every
+    // rebuild, since Nix can't recover from a JSON parse error.
+    let tmp = root.join(format!(".{STATUS_FILE}.tmp"));
+    std::fs::write(&tmp, text).with_context(|| format!("writing {}", tmp.display()))?;
+    std::fs::rename(&tmp, &path).with_context(|| format!("writing {}", path.display()))?;
     Ok(true)
 }
 
@@ -156,6 +160,8 @@ mod tests {
         let f = StatusFile { version: 1, waits: vec![entry("a.nix:1", "a/b#1")] };
         assert!(write(d.path(), &f).unwrap());
         assert!(!write(d.path(), &f).unwrap());
+        let names: Vec<_> = std::fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names, vec![std::ffi::OsString::from(STATUS_FILE)]);
         assert_eq!(load(d.path()).unwrap(), Some(f));
         assert_eq!(load(tempfile::tempdir().unwrap().path()).unwrap(), None);
     }
