@@ -11,6 +11,26 @@
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in
     {
+      # Rebuild-time warnings (nix/lib.nix); the modules set them up.
+      lib = import ./nix/lib.nix { inherit (nixpkgs) lib; };
+      nixosModules.default = ./nix/module.nix;
+      homeManagerModules.default = ./nix/module.nix;
+
+      checks = forAll (pkgs: {
+        package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+        lib =
+          let
+            failures = import ./nix/tests.nix {
+              inherit (pkgs) lib;
+              uptrail = self.lib;
+            };
+          in
+          if failures == [ ] then
+            pkgs.runCommand "uptrail-lib-tests" { } "touch $out"
+          else
+            throw "uptrail lib tests failed: ${builtins.toJSON failures}";
+      });
+
       packages = forAll (pkgs: {
         default = pkgs.rustPlatform.buildRustPackage {
           pname = "uptrail";
