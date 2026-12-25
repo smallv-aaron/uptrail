@@ -28,13 +28,19 @@ impl Ref {
         };
         let (owner, repo) = path.split_once('/').ok_or_else(bad)?;
         let valid = |p: &str| {
-            !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
+            !p.is_empty()
+                && p.chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))
         };
         if !valid(owner) || !valid(repo) {
             return Err(bad());
         }
         let number = number.parse::<u64>().map_err(|_| bad())?;
-        Ok(Ref { owner: owner.to_string(), repo: repo.to_string(), number })
+        Ok(Ref {
+            owner: owner.to_string(),
+            repo: repo.to_string(),
+            number,
+        })
     }
 
     pub fn is_nixpkgs(&self) -> bool {
@@ -55,14 +61,20 @@ mod tests {
     #[test]
     fn parses_short() {
         let r = Ref::parse("github:niri-wm/niri#4706").unwrap();
-        assert_eq!((r.owner.as_str(), r.repo.as_str(), r.number), ("niri-wm", "niri", 4706));
+        assert_eq!(
+            (r.owner.as_str(), r.repo.as_str(), r.number),
+            ("niri-wm", "niri", 4706)
+        );
         assert_eq!(r.to_string(), "niri-wm/niri#4706");
     }
 
     #[test]
     fn parses_url() {
         let r = Ref::parse("https://github.com/mawww/kakoune/issues/5593").unwrap();
-        assert_eq!((r.owner.as_str(), r.repo.as_str(), r.number), ("mawww", "kakoune", 5593));
+        assert_eq!(
+            (r.owner.as_str(), r.repo.as_str(), r.number),
+            ("mawww", "kakoune", 5593)
+        );
     }
 
     #[test]
@@ -73,7 +85,14 @@ mod tests {
 
     #[test]
     fn rejects() {
-        for bad in ["github:foo#1", "gitlab:a/b#1", "github:a/b#x", "github:a/b", "github:/b#1", "github:a/b/c#1"] {
+        for bad in [
+            "github:foo#1",
+            "gitlab:a/b#1",
+            "github:a/b#x",
+            "github:a/b",
+            "github:/b#1",
+            "github:a/b/c#1",
+        ] {
             assert!(Ref::parse(bad).is_err(), "{bad} should be rejected");
         }
     }

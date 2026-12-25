@@ -75,7 +75,13 @@ fn run(cmd: Cmd) -> anyhow::Result<i32> {
                 .collect::<Vec<_>>();
             (rows, json)
         }
-        Cmd::Check { path, json, offline, refresh, write } => {
+        Cmd::Check {
+            path,
+            json,
+            offline,
+            refresh,
+            write,
+        } => {
             let root = path.unwrap_or_else(|| ".".into());
             let waits = scan(&root)?;
             let mode = if offline {
@@ -88,7 +94,10 @@ fn run(cmd: Cmd) -> anyhow::Result<i32> {
             let lock = FlakeLock::load(&root)?;
             let nix = NixEval { root: root.clone() };
             // Only set up GitHub access (and its token warning) when needed.
-            let gh = waits.iter().any(|w| w.spec.is_ok()).then(|| Http::new(Cache::new(mode)));
+            let gh = waits
+                .iter()
+                .any(|w| w.spec.is_ok())
+                .then(|| Http::new(Cache::new(mode)));
             let mut checked = Vec::new();
             let rows = waits
                 .iter()
@@ -112,7 +121,10 @@ fn run(cmd: Cmd) -> anyhow::Result<i32> {
                 let previous = status::load(&root)?;
                 let file = status::build(&checked, previous.as_ref());
                 if status::write(&root, &file)? {
-                    eprintln!("uptrail: wrote {}", root.join(status::STATUS_FILE).display());
+                    eprintln!(
+                        "uptrail: wrote {}",
+                        root.join(status::STATUS_FILE).display()
+                    );
                 }
             }
             (rows, json)

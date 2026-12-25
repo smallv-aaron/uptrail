@@ -17,7 +17,9 @@ impl InputInfo {
     /// True when `reference` names a branch that moves, false for tags
     /// (`v1.3.2`, `26.05`) or no ref at all.
     pub fn is_branch(&self) -> bool {
-        let Some(r) = self.reference.as_deref() else { return false };
+        let Some(r) = self.reference.as_deref() else {
+            return false;
+        };
         let mut chars = r.chars();
         let tag_like = match chars.next() {
             Some('v' | 'V') => chars.next().is_some_and(|c| c.is_ascii_digit()),
@@ -44,7 +46,9 @@ impl FlakeLock {
 
     pub fn parse(text: &str) -> anyhow::Result<FlakeLock> {
         let v: Value = serde_json::from_str(text).context("parsing flake.lock")?;
-        Ok(FlakeLock { nodes: v["nodes"].clone() })
+        Ok(FlakeLock {
+            nodes: v["nodes"].clone(),
+        })
     }
 
     pub fn input(&self, name: &str) -> Option<InputInfo> {

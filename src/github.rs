@@ -42,7 +42,11 @@ pub struct Http {
 
 impl Http {
     pub fn new(cache: Cache) -> Http {
-        let token = if cache.mode() == CacheMode::Offline { None } else { find_token() };
+        let token = if cache.mode() == CacheMode::Offline {
+            None
+        } else {
+            find_token()
+        };
         if token.is_none() && cache.mode() != CacheMode::Offline {
             eprintln!(
                 "uptrail: no GitHub token (set GITHUB_TOKEN or run `gh auth login`); \
@@ -53,7 +57,11 @@ impl Http {
             .timeout(std::time::Duration::from_secs(30))
             .redirects(5)
             .build();
-        Http { cache, token, agent }
+        Http {
+            cache,
+            token,
+            agent,
+        }
     }
 
     /// GET a JSON document, through the cache.
@@ -84,7 +92,9 @@ impl Http {
         }
         match req.call() {
             Ok(resp) => Ok((resp.status(), resp.into_string()?)),
-            Err(ureq::Error::Status(code, resp)) => Ok((code, resp.into_string().unwrap_or_default())),
+            Err(ureq::Error::Status(code, resp)) => {
+                Ok((code, resp.into_string().unwrap_or_default()))
+            }
             Err(e) => Err(anyhow!("can't reach GitHub: {e}")),
         }
     }
@@ -115,7 +125,10 @@ impl Http {
 
 impl GitHub for Http {
     fn item(&self, r: &Ref) -> anyhow::Result<Item> {
-        let issue = self.get(&format!("/repos/{}/{}/issues/{}", r.owner, r.repo, r.number))?;
+        let issue = self.get(&format!(
+            "/repos/{}/{}/issues/{}",
+            r.owner, r.repo, r.number
+        ))?;
         if issue.get("pull_request").is_some() {
             let pr = self.get(&format!("/repos/{}/{}/pulls/{}", r.owner, r.repo, r.number))?;
             let merged = pr["merged"].as_bool().unwrap_or(false);
@@ -123,8 +136,15 @@ impl GitHub for Http {
                 is_pr: true,
                 open: pr["state"] == "open",
                 merged,
-                fix_commit: if merged { pr["merge_commit_sha"].as_str().map(str::to_string) } else { None },
-                closed_at: pr["merged_at"].as_str().or(pr["closed_at"].as_str()).map(str::to_string),
+                fix_commit: if merged {
+                    pr["merge_commit_sha"].as_str().map(str::to_string)
+                } else {
+                    None
+                },
+                closed_at: pr["merged_at"]
+                    .as_str()
+                    .or(pr["closed_at"].as_str())
+                    .map(str::to_string),
                 base: pr["base"]["ref"].as_str().map(str::to_string),
             });
         }
@@ -185,7 +205,12 @@ impl GitHub for Http {
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|t| Some(Release { tag: t["name"].as_str()?.to_string(), published_at: None }))
+            .filter_map(|t| {
+                Some(Release {
+                    tag: t["name"].as_str()?.to_string(),
+                    published_at: None,
+                })
+            })
             .collect())
     }
 
@@ -212,7 +237,13 @@ impl GitHub for Http {
 pub fn unix_time(s: &str) -> Option<i64> {
     let num = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
     let b = s.as_bytes();
-    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || !matches!(b[10], b'T' | b't') || b[13] != b':' || b[16] != b':' {
+    if b.len() < 20
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || !matches!(b[10], b'T' | b't')
+        || b[13] != b':'
+        || b[16] != b':'
+    {
         return None;
     }
     let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
@@ -264,11 +295,13 @@ fn find_token() -> Option<String> {
             return Some(t.trim().to_string());
         }
     }
-    let out = std::process::Command::new("gh").args(["auth", "token"]).output().ok()?;
+    let out = std::process::Command::new("gh")
+        .args(["auth", "token"])
+        .output()
+        .ok()?;
     let t = String::from_utf8(out.stdout).ok()?.trim().to_string();
     (out.status.success() && !t.is_empty()).then_some(t)
 }
-
 
 #[cfg(test)]
 mod tests {

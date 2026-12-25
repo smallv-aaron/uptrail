@@ -72,7 +72,11 @@ fn check_write_keeps_entry_when_check_fails() {
 #[test]
 fn check_write_without_fixes_writes_empty_list() {
     let d = tempfile::tempdir().unwrap();
-    std::fs::write(d.path().join("a.nix"), "# uptrail: github:a/b#1 when=later\n").unwrap();
+    std::fs::write(
+        d.path().join("a.nix"),
+        "# uptrail: github:a/b#1 when=later\n",
+    )
+    .unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_uptrail"))
         .args(["check", "--offline", "--write"])
         .arg(d.path())

@@ -55,15 +55,31 @@ pub fn resolve(
 }
 
 fn out(status: Status, detail: impl Into<String>) -> anyhow::Result<Outcome> {
-    Ok(Outcome { status, detail: detail.into(), error: false, fixed: None })
+    Ok(Outcome {
+        status,
+        detail: detail.into(),
+        error: false,
+        fixed: None,
+    })
 }
 
-fn out_fixed(status: Status, detail: impl Into<String>, fixed: Option<Fixed>) -> anyhow::Result<Outcome> {
-    Ok(Outcome { status, detail: detail.into(), error: false, fixed })
+fn out_fixed(
+    status: Status,
+    detail: impl Into<String>,
+    fixed: Option<Fixed>,
+) -> anyhow::Result<Outcome> {
+    Ok(Outcome {
+        status,
+        detail: detail.into(),
+        error: false,
+        fixed,
+    })
 }
 
 fn always(detail: &str) -> Option<Fixed> {
-    Some(Fixed::Always { detail: detail.into() })
+    Some(Fixed::Always {
+        detail: detail.into(),
+    })
 }
 
 /// `v26.05` → `26.05`, as Nix's comparison in nix/lib.nix expects.
@@ -90,7 +106,10 @@ fn decide(
         return out_fixed(Status::Ready, d, always(d));
     }
     let Some(commit) = item.fix_commit.as_deref() else {
-        return out(Status::Unknown, "closed without a linked commit; tag the PR instead");
+        return out(
+            Status::Unknown,
+            "closed without a linked commit; tag the PR instead",
+        );
     };
     match spec.until {
         Until::Closed => unreachable!("handled above"),
@@ -109,11 +128,23 @@ fn decide(
                 return out(Status::Merged, "not in a release yet");
             };
             let pkg = spec.pkg.as_deref().unwrap_or_default();
-            let fixed = Some(Fixed::Pkg { input: spec.input.clone(), pkg: pkg.into(), version: bare(&tag) });
+            let fixed = Some(Fixed::Pkg {
+                input: spec.input.clone(),
+                pkg: pkg.into(),
+                version: bare(&tag),
+            });
             let have = nix.version(&spec.input, pkg)?;
             match crate::version::at_least(&have, &tag) {
-                Some(true) => out_fixed(Status::Ready, format!("released in {tag}; nixpkgs has {have}"), fixed),
-                Some(false) => out_fixed(Status::Released, format!("released in {tag}; your nixpkgs has {have}"), fixed),
+                Some(true) => out_fixed(
+                    Status::Ready,
+                    format!("released in {tag}; nixpkgs has {have}"),
+                    fixed,
+                ),
+                Some(false) => out_fixed(
+                    Status::Released,
+                    format!("released in {tag}; your nixpkgs has {have}"),
+                    fixed,
+                ),
                 None => out(Status::Unknown, format!("can't compare {have} with {tag}")),
             }
         }
@@ -151,11 +182,13 @@ fn in_input(
 ) -> anyhow::Result<Outcome> {
     let r = &spec.reference;
     let name = &spec.input;
-    let lock = lock.ok_or_else(|| anyhow::anyhow!("no flake.lock in this folder; can't check input {name}"))?;
+    let lock = lock
+        .ok_or_else(|| anyhow::anyhow!("no flake.lock in this folder; can't check input {name}"))?;
     let info = lock
         .input(name)
         .ok_or_else(|| anyhow::anyhow!("no input {name} in flake.lock"))?;
-    let same = |a: &Option<String>, b: &str| a.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(b));
+    let same =
+        |a: &Option<String>, b: &str| a.as_deref().is_some_and(|a| a.eq_ignore_ascii_case(b));
     if info.kind != "github" || !same(&info.owner, &r.owner) || !same(&info.repo, &r.repo) {
         anyhow::bail!("input {name} is not {}/{}", r.owner, r.repo);
     }
@@ -167,20 +200,35 @@ fn in_input(
     let pinned_tag = info.reference.as_deref().filter(|_| !info.is_branch());
     let since = |b: &str| -> anyhow::Result<Option<Fixed>> {
         let since = gh.commit_time(&r.owner, &r.repo, commit)?;
-        Ok(Some(Fixed::Since { input: name.clone(), branch: b.into(), since }))
+        Ok(Some(Fixed::Since {
+            input: name.clone(),
+            branch: b.into(),
+            since,
+        }))
     };
     if gh.contains(&r.owner, &r.repo, commit, rev)? {
         let short = &rev[..rev.len().min(8)];
         let fixed = match (branch, pinned_tag) {
             (Some(b), _) => since(b)?,
-            (None, Some(t)) => Some(Fixed::Ref { input: name.clone(), version: bare(t) }),
+            (None, Some(t)) => Some(Fixed::Ref {
+                input: name.clone(),
+                version: bare(t),
+            }),
             (None, None) => always(&format!("in your locked {name}")),
         };
-        return out_fixed(Status::Ready, format!("in your locked {name} ({short})"), fixed);
+        return out_fixed(
+            Status::Ready,
+            format!("in your locked {name} ({short})"),
+            fixed,
+        );
     }
     if let Some(b) = branch {
         if gh.contains(&r.owner, &r.repo, commit, b)? {
-            return out_fixed(Status::Update, format!("in {b}, not your lock; run nix flake update"), since(b)?);
+            return out_fixed(
+                Status::Update,
+                format!("in {b}, not your lock; run nix flake update"),
+                since(b)?,
+            );
         }
     }
     if r.is_nixpkgs() {
@@ -190,23 +238,36 @@ fn in_input(
         // backport; master changes reach nixos-unstable on their own.
         let release_branch = |b: &&str| {
             ["nixos-", "release-"].iter().any(|p| {
-                b.strip_prefix(p).is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+                b.strip_prefix(p)
+                    .is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
             })
         };
         if let Some(b) = branch.filter(release_branch) {
             if dev_branch {
                 return out(
                     Status::Merged,
-                    format!("merged into {base}; {b} needs a backport (or use input=nixpkgs-unstable)"),
+                    format!(
+                        "merged into {base}; {b} needs a backport (or use input=nixpkgs-unstable)"
+                    ),
                 );
             }
         }
-        return out(Status::Merged, format!("not in {} yet", branch.unwrap_or(name)));
+        return out(
+            Status::Merged,
+            format!("not in {} yet", branch.unwrap_or(name)),
+        );
     }
     match first_release(gh, r, commit, item)? {
         Some(tag) => {
-            let fixed = pinned_tag.map(|_| Fixed::Ref { input: name.clone(), version: bare(&tag) });
-            out_fixed(Status::Released, format!("in {tag}, not in your lock"), fixed)
+            let fixed = pinned_tag.map(|_| Fixed::Ref {
+                input: name.clone(),
+                version: bare(&tag),
+            });
+            out_fixed(
+                Status::Released,
+                format!("in {tag}, not in your lock"),
+                fixed,
+            )
         }
         None => out(Status::Merged, "not in a release yet"),
     }
@@ -233,10 +294,15 @@ mod tests {
             if self.fail {
                 return Err(anyhow!("can't reach GitHub: offline"));
             }
-            self.items.get(&r.number).cloned().ok_or_else(|| anyhow!("no such item"))
+            self.items
+                .get(&r.number)
+                .cloned()
+                .ok_or_else(|| anyhow!("no such item"))
         }
         fn contains(&self, _: &str, _: &str, commit: &str, rev: &str) -> anyhow::Result<bool> {
-            Ok(self.contains.contains(&(commit.to_string(), rev.to_string())))
+            Ok(self
+                .contains
+                .contains(&(commit.to_string(), rev.to_string())))
         }
         fn releases(&self, _: &str, _: &str) -> anyhow::Result<Vec<Release>> {
             Ok(self.releases.clone())
@@ -250,7 +316,9 @@ mod tests {
 
     impl PkgVersions for FakeNix {
         fn version(&self, _: &str, _: &str) -> anyhow::Result<String> {
-            self.0.map(str::to_string).ok_or_else(|| anyhow!("attribute missing"))
+            self.0
+                .map(str::to_string)
+                .ok_or_else(|| anyhow!("attribute missing"))
         }
     }
 
@@ -279,7 +347,10 @@ mod tests {
     }
 
     fn rel(tag: &str, at: &str) -> Release {
-        Release { tag: tag.into(), published_at: Some(at.into()) }
+        Release {
+            tag: tag.into(),
+            published_at: Some(at.into()),
+        }
     }
 
     fn run(line: &str, gh: &FakeGitHub, nix: FakeNix) -> Outcome {
@@ -299,13 +370,28 @@ mod tests {
 
     #[test]
     fn open_item() {
-        let gh = gh_with(1, Item { open: true, ..Item::default() });
-        assert_eq!(run("uptrail: github:a/b#1", &gh, FakeNix(None)).status, Status::Open);
+        let gh = gh_with(
+            1,
+            Item {
+                open: true,
+                ..Item::default()
+            },
+        );
+        assert_eq!(
+            run("uptrail: github:a/b#1", &gh, FakeNix(None)).status,
+            Status::Open
+        );
     }
 
     #[test]
     fn closed_unmerged_pr() {
-        let gh = gh_with(1, Item { is_pr: true, ..Item::default() });
+        let gh = gh_with(
+            1,
+            Item {
+                is_pr: true,
+                ..Item::default()
+            },
+        );
         let o = run("uptrail: github:a/b#1", &gh, FakeNix(None));
         assert_eq!(o.status, Status::Unknown);
         assert!(o.detail.contains("closed without merging"));
@@ -314,13 +400,19 @@ mod tests {
     #[test]
     fn closed_issue_until_closed_ready() {
         let gh = gh_with(1, Item::default());
-        assert_eq!(run("uptrail: github:a/b#1 until=closed", &gh, FakeNix(None)).status, Status::Ready);
+        assert_eq!(
+            run("uptrail: github:a/b#1 until=closed", &gh, FakeNix(None)).status,
+            Status::Ready
+        );
     }
 
     #[test]
     fn merged_pr_until_merged_ready() {
         let gh = gh_with(1, merged_pr("C", "main"));
-        assert_eq!(run("uptrail: github:a/b#1", &gh, FakeNix(None)).status, Status::Ready);
+        assert_eq!(
+            run("uptrail: github:a/b#1", &gh, FakeNix(None)).status,
+            Status::Ready
+        );
     }
 
     #[test]
@@ -385,7 +477,11 @@ mod tests {
     #[test]
     fn unstable_never_needs_backport() {
         let gh = gh_with(9, merged_pr("C", "master"));
-        let o = run("uptrail: github:NixOS/nixpkgs#9 until=input input=nixpkgs-unstable", &gh, FakeNix(None));
+        let o = run(
+            "uptrail: github:NixOS/nixpkgs#9 until=input input=nixpkgs-unstable",
+            &gh,
+            FakeNix(None),
+        );
         assert_eq!(o.status, Status::Merged);
         assert_eq!(o.detail, "not in nixos-unstable yet");
     }
@@ -404,7 +500,11 @@ mod tests {
         has(&mut gh, "C", "v1.3.2"); // can't happen for real, but must not matter
         gh.releases = vec![rel("v1.4.0", "2026-07-01T00:00:00Z")];
         has(&mut gh, "C", "v1.4.0");
-        let o = run("uptrail: github:peteonrails/voxtype#5 until=input input=voxtype", &gh, FakeNix(None));
+        let o = run(
+            "uptrail: github:peteonrails/voxtype#5 until=input input=voxtype",
+            &gh,
+            FakeNix(None),
+        );
         assert_eq!(o.status, Status::Released);
         assert!(o.detail.contains("v1.4.0"));
     }
@@ -413,14 +513,22 @@ mod tests {
     fn input_in_lock_ready() {
         let mut gh = gh_with(5, merged_pr("C", "main"));
         has(&mut gh, "C", "VOXREV");
-        let o = run("uptrail: github:peteonrails/voxtype#5 until=input input=voxtype", &gh, FakeNix(None));
+        let o = run(
+            "uptrail: github:peteonrails/voxtype#5 until=input input=voxtype",
+            &gh,
+            FakeNix(None),
+        );
         assert_eq!(o.status, Status::Ready);
     }
 
     #[test]
     fn input_wrong_repo_error() {
         let gh = gh_with(5, merged_pr("C", "main"));
-        let o = run("uptrail: github:a/b#5 until=input input=voxtype", &gh, FakeNix(None));
+        let o = run(
+            "uptrail: github:a/b#5 until=input input=voxtype",
+            &gh,
+            FakeNix(None),
+        );
         assert_eq!(o.status, Status::Unknown);
         assert!(o.error);
         assert!(o.detail.contains("not a/b"), "{}", o.detail);
@@ -429,7 +537,12 @@ mod tests {
     #[test]
     fn missing_lock_error() {
         let gh = gh_with(9, merged_pr("C", "master"));
-        let o = resolve(&spec("uptrail: github:NixOS/nixpkgs#9"), &gh, None, &FakeNix(None));
+        let o = resolve(
+            &spec("uptrail: github:NixOS/nixpkgs#9"),
+            &gh,
+            None,
+            &FakeNix(None),
+        );
         assert_eq!(o.status, Status::Unknown);
         assert!(o.error);
         assert!(o.detail.contains("flake.lock"));
@@ -440,9 +553,17 @@ mod tests {
         let mut gh = gh_with(4706, merged_pr("C", "main"));
         gh.releases = vec![rel("v26.05", "2026-07-01T00:00:00Z")];
         has(&mut gh, "C", "v26.05");
-        let o = run("uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri", &gh, FakeNix(Some("26.05")));
+        let o = run(
+            "uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri",
+            &gh,
+            FakeNix(Some("26.05")),
+        );
         assert_eq!(o.status, Status::Ready);
-        assert!(o.detail.contains("released in v26.05; nixpkgs has 26.05"), "{}", o.detail);
+        assert!(
+            o.detail.contains("released in v26.05; nixpkgs has 26.05"),
+            "{}",
+            o.detail
+        );
     }
 
     #[test]
@@ -450,7 +571,11 @@ mod tests {
         let mut gh = gh_with(4706, merged_pr("C", "main"));
         gh.releases = vec![rel("v26.05", "2026-07-01T00:00:00Z")];
         has(&mut gh, "C", "v26.05");
-        let o = run("uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri", &gh, FakeNix(Some("25.11")));
+        let o = run(
+            "uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri",
+            &gh,
+            FakeNix(Some("25.11")),
+        );
         assert_eq!(o.status, Status::Released);
     }
 
@@ -459,7 +584,11 @@ mod tests {
         let mut gh = gh_with(4706, merged_pr("C", "main"));
         gh.releases = vec![rel("v26.05", "2026-07-01T00:00:00Z")];
         has(&mut gh, "C", "v26.05");
-        let o = run("uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri", &gh, FakeNix(Some("unstable-2026-07-02")));
+        let o = run(
+            "uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri",
+            &gh,
+            FakeNix(Some("unstable-2026-07-02")),
+        );
         assert_eq!(o.status, Status::Unknown);
         assert!(!o.error);
         assert!(o.detail.contains("can't compare"));
@@ -470,14 +599,21 @@ mod tests {
         let mut gh = gh_with(4706, merged_pr("C", "main"));
         gh.releases = vec![rel("v26.05", "2026-07-01T00:00:00Z")];
         has(&mut gh, "C", "v26.05");
-        let o = run("uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri", &gh, FakeNix(None));
+        let o = run(
+            "uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri",
+            &gh,
+            FakeNix(None),
+        );
         assert_eq!(o.status, Status::Unknown);
         assert!(o.error);
     }
 
     #[test]
     fn api_error_is_unknown_error() {
-        let gh = FakeGitHub { fail: true, ..FakeGitHub::default() };
+        let gh = FakeGitHub {
+            fail: true,
+            ..FakeGitHub::default()
+        };
         let o = run("uptrail: github:a/b#1", &gh, FakeNix(None));
         assert_eq!(o.status, Status::Unknown);
         assert!(o.error);
@@ -495,20 +631,38 @@ mod tests {
     #[test]
     fn fixed_always_for_closed_merged_released() {
         let gh = gh_with(1, Item::default());
-        assert_eq!(fixed("uptrail: github:a/b#1 until=closed", &gh, FakeNix(None)), always("closed"));
+        assert_eq!(
+            fixed("uptrail: github:a/b#1 until=closed", &gh, FakeNix(None)),
+            always("closed")
+        );
         let mut gh = gh_with(1, merged_pr("C", "main"));
-        assert_eq!(fixed("uptrail: github:a/b#1", &gh, FakeNix(None)), always("merged"));
+        assert_eq!(
+            fixed("uptrail: github:a/b#1", &gh, FakeNix(None)),
+            always("merged")
+        );
         gh.releases = vec![rel("v2", "2026-07-01T00:00:00Z")];
         has(&mut gh, "C", "v2");
-        assert_eq!(fixed("uptrail: github:a/b#1 until=released", &gh, FakeNix(None)), always("in v2"));
+        assert_eq!(
+            fixed("uptrail: github:a/b#1 until=released", &gh, FakeNix(None)),
+            always("in v2")
+        );
     }
 
     #[test]
     fn fixed_none_while_open_or_unreleased() {
-        let gh = gh_with(1, Item { open: true, ..Item::default() });
+        let gh = gh_with(
+            1,
+            Item {
+                open: true,
+                ..Item::default()
+            },
+        );
         assert_eq!(fixed("uptrail: github:a/b#1", &gh, FakeNix(None)), None);
         let gh = gh_with(1, merged_pr("C", "main"));
-        assert_eq!(fixed("uptrail: github:a/b#1 until=released", &gh, FakeNix(None)), None);
+        assert_eq!(
+            fixed("uptrail: github:a/b#1 until=released", &gh, FakeNix(None)),
+            None
+        );
     }
 
     #[test]
@@ -516,7 +670,11 @@ mod tests {
         let mut gh = gh_with(4706, merged_pr("C", "main"));
         gh.releases = vec![rel("v26.05", "2026-07-01T00:00:00Z")];
         has(&mut gh, "C", "v26.05");
-        let want = Some(Fixed::Pkg { input: "nixpkgs".into(), pkg: "niri".into(), version: "26.05".into() });
+        let want = Some(Fixed::Pkg {
+            input: "nixpkgs".into(),
+            pkg: "niri".into(),
+            version: "26.05".into(),
+        });
         let line = "uptrail: github:niri-wm/niri#4706 until=nixpkgs pkg=niri";
         assert_eq!(fixed(line, &gh, FakeNix(Some("25.11"))), want);
         assert_eq!(fixed(line, &gh, FakeNix(Some("26.05"))), want);
@@ -524,18 +682,31 @@ mod tests {
 
     #[test]
     fn fixed_since_when_branch_has_it() {
-        let want = Some(Fixed::Since { input: "nixpkgs".into(), branch: "nixos-26.11".into(), since: 1_797_789_851 });
+        let want = Some(Fixed::Since {
+            input: "nixpkgs".into(),
+            branch: "nixos-26.11".into(),
+            since: 1_797_789_851,
+        });
         let mut gh = gh_with(9, merged_pr("C", "release-26.11"));
         has(&mut gh, "C", "nixos-26.11");
-        assert_eq!(fixed("uptrail: github:NixOS/nixpkgs#9", &gh, FakeNix(None)), want);
+        assert_eq!(
+            fixed("uptrail: github:NixOS/nixpkgs#9", &gh, FakeNix(None)),
+            want
+        );
         has(&mut gh, "C", "LOCKREV");
-        assert_eq!(fixed("uptrail: github:NixOS/nixpkgs#9", &gh, FakeNix(None)), want);
+        assert_eq!(
+            fixed("uptrail: github:NixOS/nixpkgs#9", &gh, FakeNix(None)),
+            want
+        );
     }
 
     #[test]
     fn fixed_none_when_backport_needed_or_not_in_branch() {
         let gh = gh_with(9, merged_pr("C", "master"));
-        assert_eq!(fixed("uptrail: github:NixOS/nixpkgs#9", &gh, FakeNix(None)), None);
+        assert_eq!(
+            fixed("uptrail: github:NixOS/nixpkgs#9", &gh, FakeNix(None)),
+            None
+        );
         let line = "uptrail: github:NixOS/nixpkgs#9 until=input input=nixpkgs-unstable";
         assert_eq!(fixed(line, &gh, FakeNix(None)), None);
     }
@@ -546,17 +717,26 @@ mod tests {
         gh.releases = vec![rel("v1.4.0", "2026-07-01T00:00:00Z")];
         has(&mut gh, "C", "v1.4.0");
         let line = "uptrail: github:peteonrails/voxtype#5 until=input input=voxtype";
-        let want = Some(Fixed::Ref { input: "voxtype".into(), version: "1.4.0".into() });
+        let want = Some(Fixed::Ref {
+            input: "voxtype".into(),
+            version: "1.4.0".into(),
+        });
         assert_eq!(fixed(line, &gh, FakeNix(None)), want);
         // Already in the pinned tag: the pin itself is the bar.
         has(&mut gh, "C", "VOXREV");
-        let want = Some(Fixed::Ref { input: "voxtype".into(), version: "1.3.2".into() });
+        let want = Some(Fixed::Ref {
+            input: "voxtype".into(),
+            version: "1.3.2".into(),
+        });
         assert_eq!(fixed(line, &gh, FakeNix(None)), want);
     }
 
     #[test]
     fn fixed_none_on_error() {
-        let gh = FakeGitHub { fail: true, ..FakeGitHub::default() };
+        let gh = FakeGitHub {
+            fail: true,
+            ..FakeGitHub::default()
+        };
         assert_eq!(fixed("uptrail: github:a/b#1", &gh, FakeNix(None)), None);
     }
 }

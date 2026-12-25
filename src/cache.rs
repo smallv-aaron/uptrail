@@ -111,14 +111,22 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let c = cache(&d, CacheMode::Normal);
         c.put("https://api.github.com/x?y=1", "body");
-        assert_eq!(c.get("https://api.github.com/x?y=1").unwrap().as_deref(), Some("body"));
+        assert_eq!(
+            c.get("https://api.github.com/x?y=1").unwrap().as_deref(),
+            Some("body")
+        );
         assert_eq!(c.get("https://api.github.com/other").unwrap(), None);
     }
 
     fn age_all(d: &tempfile::TempDir) {
         let old = SystemTime::now() - Duration::from_secs(7200);
         for e in walk(d.path()) {
-            File::options().write(true).open(&e).unwrap().set_modified(old).unwrap();
+            File::options()
+                .write(true)
+                .open(&e)
+                .unwrap()
+                .set_modified(old)
+                .unwrap();
         }
     }
 
@@ -126,7 +134,11 @@ mod tests {
         let mut out = vec![];
         for e in std::fs::read_dir(p).unwrap() {
             let e = e.unwrap().path();
-            if e.is_dir() { out.extend(walk(&e)) } else { out.push(e) }
+            if e.is_dir() {
+                out.extend(walk(&e))
+            } else {
+                out.push(e)
+            }
         }
         out
     }
@@ -152,7 +164,10 @@ mod tests {
     #[test]
     fn offline_miss_errors() {
         let d = tempfile::tempdir().unwrap();
-        let err = cache(&d, CacheMode::Offline).get("k").unwrap_err().to_string();
+        let err = cache(&d, CacheMode::Offline)
+            .get("k")
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("not cached (offline)"), "{err}");
     }
 
@@ -161,7 +176,10 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         cache(&d, CacheMode::Normal).put("k", "body");
         age_all(&d);
-        assert_eq!(cache(&d, CacheMode::Offline).get("k").unwrap().as_deref(), Some("body"));
+        assert_eq!(
+            cache(&d, CacheMode::Offline).get("k").unwrap().as_deref(),
+            Some("body")
+        );
     }
 
     #[test]

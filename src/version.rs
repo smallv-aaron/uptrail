@@ -4,7 +4,11 @@ pub fn at_least(have: &str, want_tag: &str) -> Option<bool> {
     let have = numbers(have)?;
     let want = numbers(want_tag)?;
     let len = have.len().max(want.len());
-    let pad = |v: &[u64]| (0..len).map(|i| v.get(i).copied().unwrap_or(0)).collect::<Vec<_>>();
+    let pad = |v: &[u64]| {
+        (0..len)
+            .map(|i| v.get(i).copied().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
     Some(pad(&have) >= pad(&want))
 }
 

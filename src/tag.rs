@@ -50,10 +50,15 @@ pub struct WaitSpec {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Location {
-    File { path: PathBuf, line: usize },
+    File {
+        path: PathBuf,
+        line: usize,
+    },
     /// An entry in uptrail.toml, at the line of its `[[wait]]` header
     /// (unknown for the inline `wait = [...]` form).
-    List { line: Option<usize> },
+    List {
+        line: Option<usize>,
+    },
 }
 
 impl fmt::Display for Location {
@@ -91,8 +96,13 @@ pub fn build(
     // attribute names are allowed.
     let check = |key: &str, v: &str| {
         let ok = !v.is_empty()
-            && v.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
-        if ok { Ok(()) } else { Err(format!("bad {key}={v} (letters, digits, _ . - only)")) }
+            && v.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
+        if ok {
+            Ok(())
+        } else {
+            Err(format!("bad {key}={v} (letters, digits, _ . - only)"))
+        }
     };
     if let Some(p) = pkg {
         check("pkg", p)?;
@@ -129,7 +139,9 @@ pub fn parse_line(line: &str) -> Option<Result<WaitSpec, String>> {
     let (mut until, mut pkg, mut input) = (None, None, None);
     for token in tokens {
         // The first plain word ends the tag, so trailing `*/` or prose is fine.
-        let Some((key, value)) = token.split_once('=') else { break };
+        let Some((key, value)) = token.split_once('=') else {
+            break;
+        };
         let slot = match key {
             "until" => &mut until,
             "pkg" => &mut pkg,
@@ -150,7 +162,9 @@ mod tests {
     }
 
     fn err(line: &str) -> String {
-        parse_line(line).expect("tag found").expect_err("invalid tag")
+        parse_line(line)
+            .expect("tag found")
+            .expect_err("invalid tag")
     }
 
     #[test]
@@ -202,8 +216,14 @@ mod tests {
 
     #[test]
     fn rejects_injection() {
-        assert!(parse_line("# uptrail: github:a/b#1 until=nixpkgs pkg=niri\"};").unwrap().is_err());
-        assert!(parse_line("# uptrail: github:a/b#1 until=input input=${x}").unwrap().is_err());
+        assert!(
+            parse_line("# uptrail: github:a/b#1 until=nixpkgs pkg=niri\"};")
+                .unwrap()
+                .is_err()
+        );
+        assert!(parse_line("# uptrail: github:a/b#1 until=input input=${x}")
+            .unwrap()
+            .is_err());
     }
 
     #[test]

@@ -18,6 +18,12 @@
 
       checks = forAll (pkgs: {
         package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+        # Fails when a change isn't `cargo fmt`-formatted.
+        fmt = pkgs.runCommand "uptrail-fmt" { nativeBuildInputs = [ pkgs.cargo pkgs.rustfmt ]; } ''
+          cd ${pkgs.lib.cleanSource ./.}
+          cargo fmt --check
+          touch $out
+        '';
         lib =
           let
             failures = import ./nix/tests.nix {

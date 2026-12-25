@@ -21,8 +21,16 @@ pub struct Row {
 
 /// One aligned line per row: STATUS LOCATION REF DETAIL[ — note].
 pub fn text(rows: &[Row]) -> String {
-    let loc_w = rows.iter().map(|r| r.location.chars().count()).max().unwrap_or(0);
-    let ref_w = rows.iter().map(|r| r.reference.chars().count()).max().unwrap_or(0);
+    let loc_w = rows
+        .iter()
+        .map(|r| r.location.chars().count())
+        .max()
+        .unwrap_or(0);
+    let ref_w = rows
+        .iter()
+        .map(|r| r.reference.chars().count())
+        .max()
+        .unwrap_or(0);
     let mut out = String::new();
     for r in rows {
         let status = r.status.map(|s| s.to_string()).unwrap_or_default();
@@ -48,7 +56,10 @@ pub fn json(rows: &[Row]) -> String {
 pub fn exit_code(rows: &[Row]) -> i32 {
     if rows.iter().any(|r| r.error) {
         2
-    } else if rows.iter().any(|r| matches!(r.status, Some(Status::Ready | Status::Update))) {
+    } else if rows
+        .iter()
+        .any(|r| matches!(r.status, Some(Status::Ready | Status::Update)))
+    {
         1
     } else {
         0
@@ -73,10 +84,19 @@ mod tests {
 
     #[test]
     fn exit_codes() {
-        assert_eq!(exit_code(&[row(Status::Open, false), row(Status::Merged, false)]), 0);
-        assert_eq!(exit_code(&[row(Status::Open, false), row(Status::Ready, false)]), 1);
+        assert_eq!(
+            exit_code(&[row(Status::Open, false), row(Status::Merged, false)]),
+            0
+        );
+        assert_eq!(
+            exit_code(&[row(Status::Open, false), row(Status::Ready, false)]),
+            1
+        );
         assert_eq!(exit_code(&[row(Status::Update, false)]), 1);
-        assert_eq!(exit_code(&[row(Status::Ready, false), row(Status::Invalid, true)]), 2);
+        assert_eq!(
+            exit_code(&[row(Status::Ready, false), row(Status::Invalid, true)]),
+            2
+        );
         assert_eq!(exit_code(&[row(Status::Unknown, false)]), 0);
         assert_eq!(exit_code(&[row(Status::Unknown, true)]), 2);
         assert_eq!(exit_code(&[]), 0);
@@ -100,7 +120,8 @@ mod tests {
 
     #[test]
     fn json_has_fields() {
-        let v: serde_json::Value = serde_json::from_str(&json(&[row(Status::Update, false)])).unwrap();
+        let v: serde_json::Value =
+            serde_json::from_str(&json(&[row(Status::Update, false)])).unwrap();
         assert_eq!(v[0]["status"], "UPDATE");
         assert_eq!(v[0]["reference"], "a/b#1");
         assert_eq!(v[0]["location"], "a.nix:1");

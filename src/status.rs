@@ -10,11 +10,19 @@ pub enum Fixed {
     /// Nothing about the lock matters (until=closed/merged/released).
     Always { detail: String },
     /// `<input>.legacyPackages.<system>.<pkg>.version` is at least `version`.
-    Pkg { input: String, pkg: String, version: String },
+    Pkg {
+        input: String,
+        pkg: String,
+        version: String,
+    },
     /// The input follows `branch` and was locked at or after `since` (Unix
     /// seconds: the fix commit's committer time). Only written once `branch`
     /// contains the fix.
-    Since { input: String, branch: String, since: i64 },
+    Since {
+        input: String,
+        branch: String,
+        since: i64,
+    },
     /// The input is pinned to a tag that is at least `version`.
     Ref { input: String, version: String },
 }
@@ -63,7 +71,12 @@ pub fn build(checked: &[Checked], previous: Option<&StatusFile>) -> StatusFile {
             } else {
                 c.fixed.clone()
             }?;
-            Some(Entry { location: c.location.clone(), reference: c.reference.clone(), note: c.note.clone(), fixed })
+            Some(Entry {
+                location: c.location.clone(),
+                reference: c.reference.clone(),
+                note: c.note.clone(),
+                fixed,
+            })
         })
         .collect();
     StatusFile { version: 1, waits }
@@ -80,7 +93,8 @@ pub fn load(root: &Path) -> anyhow::Result<Option<StatusFile>> {
     if !path.exists() {
         return Ok(None);
     }
-    let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+    let text =
+        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
     // An unreadable old file only loses the fallback for failed checks.
     Ok(serde_json::from_str(&text).ok())
 }
@@ -105,32 +119,60 @@ mod tests {
     use super::*;
 
     fn checked(loc: &str, r: &str, fixed: Option<Fixed>, error: bool) -> Checked {
-        Checked { location: loc.into(), reference: r.into(), note: None, fixed, error }
+        Checked {
+            location: loc.into(),
+            reference: r.into(),
+            note: None,
+            fixed,
+            error,
+        }
     }
 
     fn merged() -> Fixed {
-        Fixed::Always { detail: "merged".into() }
+        Fixed::Always {
+            detail: "merged".into(),
+        }
     }
 
     fn entry(loc: &str, r: &str) -> Entry {
-        Entry { location: loc.into(), reference: r.into(), note: None, fixed: merged() }
+        Entry {
+            location: loc.into(),
+            reference: r.into(),
+            note: None,
+            fixed: merged(),
+        }
     }
 
     #[test]
     fn keeps_fixed_drops_rest() {
         let f = build(
-            &[checked("a.nix:1", "a/b#1", Some(merged()), false), checked("a.nix:2", "a/b#2", None, false)],
+            &[
+                checked("a.nix:1", "a/b#1", Some(merged()), false),
+                checked("a.nix:2", "a/b#2", None, false),
+            ],
             None,
         );
-        assert_eq!(f, StatusFile { version: 1, waits: vec![entry("a.nix:1", "a/b#1")] });
+        assert_eq!(
+            f,
+            StatusFile {
+                version: 1,
+                waits: vec![entry("a.nix:1", "a/b#1")]
+            }
+        );
     }
 
     #[test]
     fn failed_check_keeps_previous_entry() {
-        let old = StatusFile { version: 1, waits: vec![entry("a.nix:1", "a/b#1"), entry("b.nix:3", "c/d#2")] };
+        let old = StatusFile {
+            version: 1,
+            waits: vec![entry("a.nix:1", "a/b#1"), entry("b.nix:3", "c/d#2")],
+        };
         // Same tag, moved to another line; and one that is now merely not fixed.
         let f = build(
-            &[checked("a.nix:5", "a/b#1", None, true), checked("b.nix:3", "c/d#2", None, false)],
+            &[
+                checked("a.nix:5", "a/b#1", None, true),
+                checked("b.nix:3", "c/d#2", None, false),
+            ],
             Some(&old),
         );
         assert_eq!(f.waits, vec![entry("a.nix:5", "a/b#1")]);
@@ -144,7 +186,11 @@ mod tests {
                 location: "n.nix:11".into(),
                 reference: "niri-wm/niri#4706".into(),
                 note: None,
-                fixed: Fixed::Pkg { input: "nixpkgs".into(), pkg: "niri".into(), version: "26.05".into() },
+                fixed: Fixed::Pkg {
+                    input: "nixpkgs".into(),
+                    pkg: "niri".into(),
+                    version: "26.05".into(),
+                },
             }],
         };
         let v: serde_json::Value = serde_json::from_str(&render(&f)).unwrap();
@@ -157,10 +203,16 @@ mod tests {
     #[test]
     fn write_reports_change_only() {
         let d = tempfile::tempdir().unwrap();
-        let f = StatusFile { version: 1, waits: vec![entry("a.nix:1", "a/b#1")] };
+        let f = StatusFile {
+            version: 1,
+            waits: vec![entry("a.nix:1", "a/b#1")],
+        };
         assert!(write(d.path(), &f).unwrap());
         assert!(!write(d.path(), &f).unwrap());
-        let names: Vec<_> = std::fs::read_dir(d.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        let names: Vec<_> = std::fs::read_dir(d.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
         assert_eq!(names, vec![std::ffi::OsString::from(STATUS_FILE)]);
         assert_eq!(load(d.path()).unwrap(), Some(f));
         assert_eq!(load(tempfile::tempdir().unwrap().path()).unwrap(), None);
