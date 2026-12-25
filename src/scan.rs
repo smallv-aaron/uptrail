@@ -37,7 +37,7 @@ pub fn scan(root: &Path) -> anyhow::Result<Vec<Wait>> {
             continue;
         }
         let name = rel.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        if name == "flake.lock" || name == LIST_FILE || name.ends_with(".md") {
+        if name == "flake.lock" || name == LIST_FILE || name == crate::status::STATUS_FILE || name.ends_with(".md") {
             continue;
         }
         files.push(rel);
@@ -112,6 +112,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         write(d.path(), "README.md", "# uptrail: github:a/b#1\n");
         write(d.path(), "flake.lock", "uptrail: github:a/b#1\n");
+        write(d.path(), "uptrail.status.json", "uptrail: github:a/b#1\n");
         assert!(scan(d.path()).unwrap().is_empty());
     }
 

@@ -7,6 +7,7 @@ use uptrail::nixeval::NixEval;
 use uptrail::output::{self, Row};
 use uptrail::resolve::{resolve, Status};
 use uptrail::scan::scan;
+use uptrail::status;
 use uptrail::tag::Wait;
 
 /// Tells you when the upstream fix your workaround waits on has arrived.
@@ -32,6 +33,10 @@ enum Cmd {
         /// Ignore cached answers.
         #[arg(long)]
         refresh: bool,
+        /// Also write uptrail.status.json, which the uptrail NixOS and Home
+        /// Manager modules read to warn at rebuild time.
+        #[arg(long)]
+        write: bool,
     },
     /// Print the tags found, without asking GitHub.
     List {
@@ -70,7 +75,7 @@ fn run(cmd: Cmd) -> anyhow::Result<i32> {
                 .collect::<Vec<_>>();
             (rows, json)
         }
-        Cmd::Check { path, json, offline, refresh } => {
+        Cmd::Check { path, json, offline, refresh, write } => {
             let root = path.unwrap_or_else(|| ".".into());
             let waits = scan(&root)?;
             let mode = if offline {
@@ -84,17 +89,32 @@ fn run(cmd: Cmd) -> anyhow::Result<i32> {
             let nix = NixEval { root: root.clone() };
             // Only set up GitHub access (and its token warning) when needed.
             let gh = waits.iter().any(|w| w.spec.is_ok()).then(|| Http::new(Cache::new(mode)));
+            let mut checked = Vec::new();
             let rows = waits
                 .iter()
                 .map(|w| match (&w.spec, &gh) {
                     (Ok(spec), Some(gh)) => {
                         let o = resolve(spec, gh, lock.as_ref(), &nix);
+                        checked.push(status::Checked {
+                            location: w.location.to_string(),
+                            reference: spec.reference.to_string(),
+                            note: spec.note.clone(),
+                            fixed: o.fixed,
+                            error: o.error,
+                        });
                         base_row(w, spec.until.to_string(), Some(o.status), o.detail, o.error)
                     }
                     (Err(e), _) => invalid_row(w, e),
                     (Ok(_), None) => unreachable!("gh exists when a spec is valid"),
                 })
                 .collect::<Vec<_>>();
+            if write {
+                let previous = status::load(&root)?;
+                let file = status::build(&checked, previous.as_ref());
+                if status::write(&root, &file)? {
+                    eprintln!("uptrail: wrote {}", root.join(status::STATUS_FILE).display());
+                }
+            }
             (rows, json)
         }
     };
