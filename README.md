@@ -102,6 +102,39 @@ Issues closed by a pull request (not a commit) can only be checked with
 READY or needs an UPDATE, and `2` on bad tags or errors. `--json` prints the
 rows as JSON; `uptrail list` prints the tags without asking GitHub.
 
+## Warnings at rebuild
+
+`nixos-rebuild` evaluates offline, so it can't ask GitHub. Instead,
+`uptrail check --write` saves what it learned to `uptrail.status.json`:
+for each wait, the condition under which the fix is in (niri ≥ 26.05,
+nixos-26.11 locked after the backport landed, voxtype pinned to ≥ v1.4.0).
+A module checks those conditions against your real lock on every
+evaluation:
+
+```nix
+# flake.nix
+inputs.uptrail.url = "github:smallv-aaron/uptrail";
+
+# in your NixOS configuration (or Home Manager: homeManagerModules.default;
+# use one, or each warning shows twice)
+imports = [ inputs.uptrail.nixosModules.default ];
+uptrail.flake = inputs.self;
+```
+
+Then the rebuild after `nix flake update` brings in a fix says so:
+
+```
+evaluation warning: uptrail: nix/desktop/niri.nix:11: niri-wm/niri#4706 is fixed in niri 26.05, and nixpkgs has 26.05.1; the workaround can go
+```
+
+- `git add uptrail.status.json` once: flakes only see tracked files. Later
+  updates show up without committing.
+- Refresh the file now and then: from a weekly timer, CI, or by hand. A stale
+  file only means a later warning, never a wrong one; a fix that hasn't
+  reached anything your lock could pick up has no entry at all.
+- When a check fails (no network, rate limit), the tag keeps its previous
+  entry.
+
 ## GitHub access
 
 uptrail uses `GITHUB_TOKEN`, else your `gh auth token`, else no token (60
