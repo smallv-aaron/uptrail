@@ -206,6 +206,9 @@ mod tests {
         fn releases(&self, _: &str, _: &str) -> anyhow::Result<Vec<Release>> {
             Ok(self.releases.clone())
         }
+        fn commit_time(&self, _: &str, _: &str, sha: &str) -> anyhow::Result<i64> {
+            Ok(if sha == "C" { 1_797_789_851 } else { 0 })
+        }
     }
 
     struct FakeNix(Option<&'static str>);

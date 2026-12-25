@@ -30,6 +30,8 @@ pub trait GitHub {
     fn contains(&self, owner: &str, repo: &str, commit: &str, rev: &str) -> anyhow::Result<bool>;
     /// Newest first. Repos without releases give their newest 30 tags.
     fn releases(&self, owner: &str, repo: &str) -> anyhow::Result<Vec<Release>>;
+    /// When `sha` was committed (its committer date), in Unix seconds.
+    fn commit_time(&self, owner: &str, repo: &str, sha: &str) -> anyhow::Result<i64>;
 }
 
 pub struct Http {
@@ -186,6 +188,62 @@ impl GitHub for Http {
             .filter_map(|t| Some(Release { tag: t["name"].as_str()?.to_string(), published_at: None }))
             .collect())
     }
+
+    fn commit_time(&self, owner: &str, repo: &str, sha: &str) -> anyhow::Result<i64> {
+        let key = format!("commit-time:{owner}/{repo}:{sha}");
+        if let Some(v) = self.cache.get(&key)? {
+            if let Ok(t) = v.parse() {
+                return Ok(t);
+            }
+        }
+        let c = self.get(&format!("/repos/{owner}/{repo}/commits/{sha}"))?;
+        let date = c["commit"]["committer"]["date"]
+            .as_str()
+            .ok_or_else(|| anyhow!("commit {sha} has no committer date"))?;
+        let t = unix_time(date).ok_or_else(|| anyhow!("can't read the time {date:?}"))?;
+        // A commit's time never changes.
+        self.cache.put_permanent(&key, &t.to_string());
+        Ok(t)
+    }
+}
+
+/// Unix seconds from an RFC 3339 time (`2026-12-20T18:04:11Z`, or with a
+/// `+hh:mm`/`-hh:mm` offset). Fractional seconds are ignored.
+pub fn unix_time(s: &str) -> Option<i64> {
+    let num = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
+    let b = s.as_bytes();
+    if b.len() < 20 || b[4] != b'-' || b[7] != b'-' || !matches!(b[10], b'T' | b't') || b[13] != b':' || b[16] != b':' {
+        return None;
+    }
+    let (y, mo, d) = (num(0, 4)?, num(5, 7)?, num(8, 10)?);
+    let (h, mi, sec) = (num(11, 13)?, num(14, 16)?, num(17, 19)?);
+    let mut rest = &s[19..];
+    if let Some(frac) = rest.strip_prefix('.') {
+        rest = frac.trim_start_matches(|c: char| c.is_ascii_digit());
+    }
+    let offset = match rest {
+        "Z" | "z" => 0,
+        _ => {
+            let sign = match rest.as_bytes().first()? {
+                b'+' => 1,
+                b'-' => -1,
+                _ => return None,
+            };
+            let (oh, om) = rest[1..].split_once(':')?;
+            sign * (oh.parse::<i64>().ok()? * 3600 + om.parse::<i64>().ok()? * 60)
+        }
+    };
+    if !(1..=12).contains(&mo) || !(1..=31).contains(&d) || h > 23 || mi > 59 || sec > 60 {
+        return None;
+    }
+    // Days from 1970-01-01 to y-mo-d (Howard Hinnant's days_from_civil).
+    let y = if mo <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((mo + 9) % 12) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    let days = era * 146_097 + doe - 719_468;
+    Some(days * 86_400 + h * 3600 + mi * 60 + sec - offset)
 }
 
 fn api_error(status: u16, body: &str, url: &str) -> anyhow::Error {
@@ -211,3 +269,17 @@ fn find_token() -> Option<String> {
     (out.status.success() && !t.is_empty()).then_some(t)
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::unix_time;
+
+    #[test]
+    fn parses_github_times() {
+        assert_eq!(unix_time("1970-01-01T00:00:00Z"), Some(0));
+        assert_eq!(unix_time("2026-12-20T18:04:11Z"), Some(1_797_789_851));
+        assert_eq!(unix_time("2000-02-29T12:00:00Z"), Some(951_825_600));
+        assert_eq!(unix_time("2026-12-20T10:04:11-08:00"), Some(1_797_789_851));
+        assert_eq!(unix_time("yesterday"), None);
+    }
+}
