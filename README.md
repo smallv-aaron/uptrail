@@ -142,6 +142,10 @@ requests an hour). Answers are cached for an hour in
 `$XDG_CACHE_HOME/uptrail` (a "yes, it contains the fix" answer is kept for
 good). `--offline` uses only the cache; `--refresh` ignores it.
 
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 MIT
